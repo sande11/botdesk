@@ -1,0 +1,77 @@
+# BotDesk's built-in model: Llama, served by Ollama, so bots answer from
+# their knowledge base without Anthropic, OpenAI or Voyage keys.
+#
+#   npx supabase start     # first: creates the Docker network the functions use
+#   npm run llm:up         # starts Ollama and downloads the models (once)
+#   npm run llm:logs       # watch the download; the first one is about 6 GB
+#   npm run llm:down       # stop it (run before `npx supabase stop`)
+#
+# The functions reach it at http://ollama:11434 (OLLAMA_BASE_URL in
+# supabase/functions/.env). The models it downloads are read from that file
+# too (OLLAMA_CHAT_MODELS, OLLAMA_EMBEDDING_MODELS), so they always match.
+#
+# Memory: llama3.1:8b and bge-m3 together need about 8 GB of RAM. On a smaller
+# server use llama3.2:3b. On macOS, Docker can't use the Apple GPU, so answers
+# are generated on the CPU and are slower than on a Linux server with a GPU.
+
+name: botdesk-llm
+
+services:
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    container_name: botdesk_ollama
+    restart: unless-stopped
+    environment:
+      # Room for the instructions, up to twelve passages, the conversation and
+      # the answer. Ollama's own default is too small and cuts the prompt.
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+      # Keep models in memory between questions, so answers don't wait for a reload.
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      # This machine only, for checks such as: curl http://localhost:11434/api/tags
+      # Ollama has no authentication: never publish it on a public interface.
+      - "127.0.0.1:11434:11434"
+    networks:
+      supabase:
+        aliases: [ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    # NVIDIA GPU on Linux (needs the NVIDIA Container Toolkit): uncomment.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Downloads the models, then exits. Models already downloaded are only checked.
+  ollama-pull:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODELS: ${OLLAMA_CHAT_MODELS:-llama3.1:8b},${OLLAMA_EMBEDDING_MODELS:-bge-m3}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'for m in $$(echo "$$MODELS" | tr "," " "); do echo "Pulling $$m"; ollama pull "$$m" || exit 1; done; echo "Models ready."'
+    networks: [supabase]
+    restart: "no"
+
+networks:
+  # The network `npx supabase start` creates (supabase_network_<project_id>).
+  # For self-hosted Supabase started from its own docker-compose, set
+  # SUPABASE_NETWORK to that stack's network, e.g. supabase_default.
+  supabase:
+    name: ${SUPABASE_NETWORK:-supabase_network_botdesk}
+    external: true
+
+volumes:
+  ollama_models:

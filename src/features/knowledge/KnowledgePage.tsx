@@ -10,7 +10,7 @@ import { Field, Input, Switch, Textarea } from '@/components/ui/form.tsx'
 import { Dialog } from '@/components/ui/overlay.tsx'
 import { unwrap } from '@/lib/api.ts'
 import { compact, timeAgo } from '@/lib/format.ts'
-import { useBots, useKnowledgeBases } from '@/lib/queries.ts'
+import { useBots, useKnowledgeBases, useModels } from '@/lib/queries.ts'
 import { useWorkspace } from '@/lib/session.tsx'
 import { supabase } from '@/lib/supabase.ts'
 import type { KnowledgeBase } from '@/lib/types.ts'
@@ -149,7 +149,10 @@ export function CreateKbDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [isLegal, setIsLegal] = useState(legal)
-  const [embedding, setEmbedding] = useState<{ provider: KnowledgeBase['embedding_provider']; model: string }>({ provider: 'openai', model: 'text-embedding-3-small' })
+  const models = useModels()
+  // The server's default (its built-in model, if it has one) until the user picks another.
+  const [picked, setEmbedding] = useState<{ provider: KnowledgeBase['embedding_provider']; model: string } | null>(null)
+  const embedding = picked ?? models.data?.defaults?.embedding ?? { provider: 'openai', model: 'text-embedding-3-small' }
   const create = useMutation({
     mutationFn: async () =>
       unwrap(

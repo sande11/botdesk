@@ -78,8 +78,12 @@ export function EmbeddingSelect({ value, onChange, legal }: { value: string; onC
           onChange(provider as KnowledgeBase['embedding_provider'], rest.join(':'))
         }}
       >
-        {(['openai', 'voyage'] as const).map((p) => (
-          <optgroup key={p} label={(p === 'openai' ? 'OpenAI' : 'Voyage AI') + (models.data && !models.data.providers[p]?.available ? ' (add a key)' : '')}>
+        {(['ollama', 'openai', 'voyage'] as const).filter((p) => list.some((m) => m.provider === p)).map((p) => (
+          <optgroup
+            key={p}
+            label={{ ollama: 'Built-in (no key needed)', openai: 'OpenAI', voyage: 'Voyage AI' }[p] +
+              (models.data && !models.data.providers[p]?.available ? (p === 'ollama' ? ' (not running)' : ' (add a key)') : '')}
+          >
             {list.filter((m) => m.provider === p).map((m) => (
               <option key={m.id} value={`${m.provider}:${m.id}`}>
                 {m.label}{m.perM != null ? ` · $${m.perM} per M tokens` : ''}

@@ -42,7 +42,9 @@ export function SetupTab({ bot }: { bot: Bot }) {
 
   const modelValue = d.model.custom_model_id ? `custom:${d.model.custom_model_id}` : `${d.model.provider}:${d.model.model}`
   const catalog = models.data
+  const builtIn = !!catalog?.chat.some((m) => m.provider === 'ollama')
   const providers = [
+    ...(builtIn ? [{ id: 'ollama', label: 'Built-in Llama (no key needed)' }] : []),
     { id: 'anthropic', label: 'Anthropic (Claude)' },
     { id: 'openai', label: 'OpenAI' },
   ]
@@ -133,10 +135,16 @@ export function SetupTab({ bot }: { bot: Bot }) {
           </Field>
         </div>
         {catalog && !catalog.providers[d.model.provider]?.available && !d.model.custom_model_id && (
-          <Notice tone="warning" icon={<Info />}>
-            There's no {d.model.provider === 'anthropic' ? 'Anthropic' : 'OpenAI'} key for this workspace yet.
-            {can('admin') ? <> Add one in <Link className="font-medium underline" to={`${base}/settings/models`}>Settings → Models</Link>.</> : ' Ask an admin to add one.'}
-          </Notice>
+          d.model.provider === 'ollama' ? (
+            <Notice tone="warning" icon={<Info />}>
+              The built-in model isn't running on this server, so this bot can't answer. Choose another model, or ask the server admin to start it.
+            </Notice>
+          ) : (
+            <Notice tone="warning" icon={<Info />}>
+              There's no {d.model.provider === 'anthropic' ? 'Anthropic' : 'OpenAI'} key for this workspace yet.
+              {can('admin') ? <> Add one in <Link className="font-medium underline" to={`${base}/settings/models`}>Settings → Models</Link>{builtIn ? ', or use the built-in Llama, which needs no key' : ''}.</> : ' Ask an admin to add one.'}
+            </Notice>
+          )
         )}
       </Section>
 

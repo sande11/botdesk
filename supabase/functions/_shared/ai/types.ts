@@ -1,5 +1,5 @@
-export type ChatProvider = 'anthropic' | 'openai' | 'together' | 'openai_compatible' | 'mock'
-export type EmbeddingProvider = 'openai' | 'voyage' | 'mock'
+export type ChatProvider = 'anthropic' | 'openai' | 'together' | 'openai_compatible' | 'ollama' | 'mock'
+export type EmbeddingProvider = 'openai' | 'voyage' | 'ollama' | 'mock'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'

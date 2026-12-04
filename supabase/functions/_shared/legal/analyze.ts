@@ -6,9 +6,7 @@
  * Shapes match LegAI's AdviceFlag: key, kind (rights | caution | next_step),
  * title, body, quote, citation, segment_id, at_ms.
  */
-import { UTILITY_MODEL } from '../ai/catalog.ts'
-import { chatModel } from '../ai/registry.ts'
-import type { ChatModel } from '../ai/types.ts'
+import { utilityModel } from '../ai/registry.ts'
 import type { BotContext } from '../conversations.ts'
 import type { Db } from '../db.ts'
 import { citationLabel } from '../rag/citations.ts'
@@ -76,12 +74,7 @@ export async function analyzeSegment(
     botId: ctx.bot.id,
   })
 
-  let model: ChatModel
-  try {
-    model = await chatModel(db, ctx.workspace.id, UTILITY_MODEL)
-  } catch {
-    model = await chatModel(db, ctx.workspace.id, ctx.bot.model)
-  }
+  const model = await utilityModel(db, ctx.workspace.id, ctx.bot.model)
 
   const previous = (context.previous ?? []).slice(-4)
     .map((s) => `${s.speaker ?? 'Speaker'}: ${s.text.slice(0, 400)}`).join('\n')
@@ -157,12 +150,7 @@ export async function summarizeSession(
   ctx: BotContext,
   input: { segments: Segment[]; flags?: { title: string }[]; topic?: string | null },
 ): Promise<string> {
-  let model: ChatModel
-  try {
-    model = await chatModel(db, ctx.workspace.id, UTILITY_MODEL)
-  } catch {
-    model = await chatModel(db, ctx.workspace.id, ctx.bot.model)
-  }
+  const model = await utilityModel(db, ctx.workspace.id, ctx.bot.model)
   const transcript = input.segments.map((s) => `${s.speaker ?? 'Speaker'}: ${s.text}`).join('\n').slice(-12_000)
   const res = await model.complete({
     system: 'Summarize this conversation for the person who recorded it, in two plain sentences: what happened and ' +

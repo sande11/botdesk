@@ -8,8 +8,7 @@
  *            ─▶ model answers from numbered sources, citing [n]
  *            ─▶ citations resolved, confidence scored, usage recorded
  */
-import { UTILITY_MODEL } from '../ai/catalog.ts'
-import { chatModel, type ModelConfig } from '../ai/registry.ts'
+import { chatModel, type ModelConfig, utilityModel } from '../ai/registry.ts'
 import type { ChatMessage, ChatModel, ChatResult, Usage } from '../ai/types.ts'
 import type { BotContext } from '../conversations.ts'
 import type { Db } from '../db.ts'
@@ -239,7 +238,7 @@ const LEGAL_TEXT_RULES = [
   '- If there is a deadline, a court date, an arrest, an eviction or a lot at stake, suggest talking to a lawyer.',
 ].join('\n')
 
-async function condense(db: Db, workspaceId: string, fallback: ChatModel, history: ChatMessage[], question: string) {
+async function condense(db: Db, workspaceId: string, botModel: ChatModel, history: ChatMessage[], question: string) {
   const req = {
     system: CONDENSE_SYSTEM,
     messages: [
@@ -252,12 +251,7 @@ async function condense(db: Db, workspaceId: string, fallback: ChatModel, histor
     hint: { task: 'condense' as const, question },
   }
   try {
-    let m: ChatModel
-    try {
-      m = await chatModel(db, workspaceId, UTILITY_MODEL)
-    } catch {
-      m = fallback // no key for the utility model's provider: use the bot's model
-    }
+    const m = await utilityModel(db, workspaceId, botModel)
     const res = await m.complete(req)
     recordUsage(db, {
       workspaceId, botId: null, kind: 'chat', provider: m.provider, model: m.model,

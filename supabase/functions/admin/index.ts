@@ -5,7 +5,8 @@
  * Everything else the dashboard does goes straight to the database under RLS.
  */
 import { requireRole, requireUser, type Role } from '../_shared/auth/user.ts'
-import { CHAT_MODELS, EMBEDDING_MODELS } from '../_shared/ai/catalog.ts'
+import { chatCatalog, defaultModels, embeddingCatalog } from '../_shared/ai/catalog.ts'
+import { ollamaConfig } from '../_shared/ai/ollama.ts'
 import { clearCredentialCache, safeModelOverride, TOGETHER_BASE_URL } from '../_shared/ai/registry.ts'
 import { sendViaChannel, type ChannelRow } from '../_shared/channels/inbound.ts'
 import { WHATSAPP_GRAPH_VERSION } from '../_shared/channels/providers.ts'
@@ -135,13 +136,18 @@ router.on('GET', '/models', async (req, _p, url) => {
     voyage: platformOk && !!env('VOYAGE_API_KEY'),
     together: false,
     openai_compatible: false,
+    // Built-in models run on this server: every workspace can use them, no key needed.
+    ollama: !!ollamaConfig(),
   }
   const available = (p: string) => fakeAi() || own.has(p) || platform[p]
   return json({
     fake_ai: fakeAi(),
-    providers: Object.fromEntries(PROVIDERS.map((p) => [p, { own_key: own.has(p), platform: platform[p], available: available(p) }])),
-    chat: CHAT_MODELS.map((m) => ({ ...m, available: available(m.provider) })),
-    embedding: EMBEDDING_MODELS.map((m) => ({ ...m, available: available(m.provider) })),
+    providers: Object.fromEntries(
+      [...PROVIDERS, 'ollama'].map((p) => [p, { own_key: own.has(p), platform: platform[p], available: available(p) }]),
+    ),
+    chat: chatCatalog().map((m) => ({ ...m, available: available(m.provider) })),
+    embedding: embeddingCatalog().map((m) => ({ ...m, available: available(m.provider) })),
+    defaults: defaultModels(),
     custom,
   })
 })

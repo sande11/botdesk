@@ -449,10 +449,10 @@ function RunDialog({ set, open, onOpenChange }: { set: EvalSet; open: boolean; o
         <Field label="Model" hint="Compare another model without changing the bot.">
           <Select value={model} onChange={(e) => setModel(e.target.value)}>
             <option value="">The bot's model</option>
-            {(['anthropic', 'openai'] as const).map((p) => {
+            {(['ollama', 'anthropic', 'openai'] as const).map((p) => {
               const list = (catalog?.chat ?? []).filter((m) => m.provider === p && m.available)
               return list.length ? (
-                <optgroup key={p} label={p === 'anthropic' ? 'Claude' : 'OpenAI'}>
+                <optgroup key={p} label={{ ollama: 'Built-in Llama', anthropic: 'Claude', openai: 'OpenAI' }[p]}>
                   {list.map((m) => <option key={m.id} value={`${m.provider}:${m.id}`}>{m.label}</option>)}
                 </optgroup>
               ) : null

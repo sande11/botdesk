@@ -5,13 +5,16 @@
  * Without one, the platform key from the environment is used if the
  * workspace's plan includes platform AI and the workspace hasn't turned it
  * off. Otherwise the call fails with a message telling the admin what to add.
+ *
+ * Built-in models (provider "ollama") need no key: they run on this server.
  */
 import type { Db } from '../db.ts'
 import { env, fakeAi } from '../env.ts'
 import { HttpError } from '../http.ts'
 import { anthropicModel } from './anthropic.ts'
-import { CHAT_MODELS } from './catalog.ts'
+import { chatCatalog, UTILITY_MODEL } from './catalog.ts'
 import { mockChat, mockEmbeddings } from './mock.ts'
+import { type OllamaConfig, ollamaChat, ollamaConfig, ollamaEmbeddings } from './ollama.ts'
 import { compatibleModel, openaiEmbeddings, openaiModel } from './openai.ts'
 import type { ChatModel, ChatProvider, EmbeddingModel, EmbeddingProvider } from './types.ts'
 import { voyageEmbeddings } from './voyage.ts'
@@ -141,6 +144,8 @@ export async function chatModel(db: Db, workspaceId: string, cfg: ModelConfig): 
         apiKey: c.apiKey, model: cfg.model, baseUrl: c.baseUrl, provider: 'openai_compatible', platformKey: c.platform,
       })
     }
+    case 'ollama':
+      return ollamaChat(requireOllama(), cfg.model)
     default:
       throw new HttpError(400, 'bad_model', `Unknown model provider "${cfg.provider}".`)
   }
@@ -153,12 +158,41 @@ export async function embeddingModel(
   model: string,
 ): Promise<EmbeddingModel> {
   if (fakeAi() || provider === 'mock') return mockEmbeddings()
+  if (provider === 'ollama') return ollamaEmbeddings(requireOllama(), model)
   if (provider === 'voyage') {
     const c = await resolveCredential(db, workspaceId, 'voyage')
     return voyageEmbeddings({ apiKey: c.apiKey, model, platformKey: c.platform })
   }
   const c = await resolveCredential(db, workspaceId, 'openai')
   return openaiEmbeddings({ apiKey: c.apiKey, model, platformKey: c.platform })
+}
+
+function requireOllama(): OllamaConfig {
+  const cfg = ollamaConfig()
+  if (!cfg) {
+    throw new HttpError(
+      400,
+      'missing_model_key',
+      'The built-in model is not set up on this server (OLLAMA_BASE_URL). Choose another model, or ask the server admin to start it.',
+    )
+  }
+  return cfg
+}
+
+/**
+ * Model for internal steps (rewriting follow-ups, grading evals, transcript
+ * triage). A bot on a built-in model keeps them on this server too. Others
+ * use the utility model (Claude Haiku) when there's a key for it, and their
+ * own model when there isn't.
+ */
+export async function utilityModel(db: Db, workspaceId: string, own: ModelConfig | ChatModel): Promise<ChatModel> {
+  const ownModel = () => ('complete' in own ? own : chatModel(db, workspaceId, own))
+  if (own.provider === 'ollama') return ownModel()
+  try {
+    return await chatModel(db, workspaceId, UTILITY_MODEL)
+  } catch {
+    return ownModel()
+  }
 }
 
 /** Test hook. */
@@ -178,7 +212,7 @@ export async function safeModelOverride(db: Db, workspaceId: string, v: unknown)
     if (!data) throw new HttpError(400, 'bad_model', 'That model is not available in this workspace.')
     return { provider: 'openai_compatible', model: '', custom_model_id: data.id as string }
   }
-  const m = CHAT_MODELS.find((x) => x.provider === o.provider && x.id === o.model)
+  const m = chatCatalog().find((x) => x.provider === o.provider && x.id === o.model)
   if (!m) throw new HttpError(400, 'bad_model', 'Choose one of the listed models.')
   return { provider: m.provider, model: m.id }
 }

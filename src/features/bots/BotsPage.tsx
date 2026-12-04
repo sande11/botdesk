@@ -9,10 +9,10 @@ import { Field, Input, Textarea } from '@/components/ui/form.tsx'
 import { Dialog } from '@/components/ui/overlay.tsx'
 import { unwrap } from '@/lib/api.ts'
 import { timeAgo } from '@/lib/format.ts'
-import { useBots, useKnowledgeBases } from '@/lib/queries.ts'
+import { modelDefaults, useBots, useKnowledgeBases } from '@/lib/queries.ts'
 import { useWorkspace } from '@/lib/session.tsx'
 import { supabase } from '@/lib/supabase.ts'
-import type { Bot } from '@/lib/types.ts'
+import type { Bot, ModelCatalog } from '@/lib/types.ts'
 
 export const STATUS_BADGE: Record<Bot['status'], { tone: 'success' | 'neutral' | 'warning'; label: string }> = {
   live: { tone: 'success', label: 'Live' },
@@ -84,12 +84,13 @@ function NewBotDialog({ open, onOpenChange, knowledgeBaseIds }: { open: boolean;
   const [description, setDescription] = useState('')
   const create = useMutation({
     mutationFn: async () => {
+      const defaults = await modelDefaults(workspace.id, qc.getQueryData<ModelCatalog>(['models', workspace.id]))
       const bot = unwrap(await supabase.from('bots').insert({
         workspace_id: workspace.id,
         name: name.trim(),
         description: description.trim(),
         status: 'draft',
-        model: legal ? { provider: 'anthropic', model: 'claude-sonnet-5-5', max_tokens: 1000 } : { provider: 'anthropic', model: 'claude-haiku-5-5', max_tokens: 800 },
+        model: legal ? { ...defaults.legal_chat, max_tokens: 1000 } : { ...defaults.chat, max_tokens: 800 },
         legal: legal ? { enabled: true, answer_format: 'text', default_jurisdiction: workspace.settings.default_jurisdiction ?? null, review_low_confidence: true } : {},
       }).select('id').single()) as { id: string }
       if (knowledgeBaseIds.length) {

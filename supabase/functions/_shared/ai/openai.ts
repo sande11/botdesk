@@ -92,10 +92,16 @@ export function compatibleModel(opts: {
   baseUrl: string
   provider: ChatProvider
   platformKey: boolean
+  /** Name used in error messages. */
+  name?: string
+  /** Request timeout and retries; postJson's defaults when unset. */
+  timeoutMs?: number
+  retries?: number
 }): ChatModel {
   const base = opts.baseUrl.replace(/\/$/, '')
   const headers = { authorization: `Bearer ${opts.apiKey}` }
-  const name = opts.provider === 'together' ? 'Together' : 'Model endpoint'
+  const name = opts.name ?? (opts.provider === 'together' ? 'Together' : 'Model endpoint')
+  const send = { timeoutMs: opts.timeoutMs, retries: opts.retries }
 
   const body = (req: ChatRequest, stream: boolean) => ({
     model: opts.model,
@@ -112,7 +118,7 @@ export function compatibleModel(opts: {
     platformKey: opts.platformKey,
 
     async complete(req): Promise<ChatResult> {
-      const res = await postJson(name, `${base}/chat/completions`, headers, body(req, false), { signal: req.signal })
+      const res = await postJson(name, `${base}/chat/completions`, headers, body(req, false), { signal: req.signal, ...send })
       const j = await res.json()
       return {
         text: j.choices?.[0]?.message?.content ?? '',
@@ -123,7 +129,7 @@ export function compatibleModel(opts: {
     },
 
     async stream(req, onDelta): Promise<ChatResult> {
-      const res = await postJson(name, `${base}/chat/completions`, headers, body(req, true), { signal: req.signal })
+      const res = await postJson(name, `${base}/chat/completions`, headers, body(req, true), { signal: req.signal, ...send })
       let text = ''
       let usage = { inputTokens: 0, outputTokens: 0 }
       for await (const ev of readSse(res.body!)) {

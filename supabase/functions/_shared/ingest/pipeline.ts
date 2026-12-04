@@ -17,6 +17,9 @@ import { safeFetch } from './fetch.ts'
 const LEGAL_TYPES = new Set(['statute', 'regulation', 'case_law', 'constitution'])
 const PDF_PAGES_PER_STEP = 15
 const EMBED_BATCH = 64
+// Built-in models embed on this server's own CPU or GPU, far slower than a
+// hosted API: smaller batches let the worker stop in time and resume later.
+const BUILT_IN_EMBED_BATCH = 16
 const MAX_SITEMAP_PAGES = 500
 
 interface SourceRow {
@@ -204,10 +207,11 @@ async function rechunk(db: Db, src: SourceRow, kb: KnowledgeBaseRow, text: strin
 async function embedPending(db: Db, src: SourceRow, kb: KnowledgeBaseRow, job: Job, budget: Budget): Promise<JobResult> {
   const model = await embeddingModel(db, src.workspace_id, kb.embedding_provider, kb.embedding_model)
   const title = src.title || src.url || ''
+  const batch = model.provider === 'ollama' ? BUILT_IN_EMBED_BATCH : EMBED_BATCH
   while (true) {
     const rows = await must(
       db.from('chunks').select('id, content, heading').eq('source_id', src.id).is('embedding', null)
-        .order('ordinal').limit(EMBED_BATCH),
+        .order('ordinal').limit(batch),
     ) as { id: string; content: string; heading: string }[]
     if (!rows.length) break
 

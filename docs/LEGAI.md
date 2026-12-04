@@ -17,9 +17,9 @@ LegAI (the Flutter app) keeps its interface, on-device speech recognition, recor
 
 1. Sign up in the BotDesk dashboard and create a workspace with the **Legal** template. This turns on the legal pack, creates a first knowledge base and a draft bot.
 2. **Settings → Legal pack:** add the jurisdictions LegAI supports (`MW, ZM, ZW, ZA, KE, TZ, UG, NG, GH, GB, US`) and set the default (`MW`).
-3. **Settings → Models:** add an Anthropic key (answers) and a Voyage key (`voyage-law-2` embeddings are tuned for legal text), or rely on platform keys if your plan includes them.
+3. **Settings → Models:** the workspace starts on the built-in Llama, which needs no keys (see the README). For the most careful legal answers, add an Anthropic key (answers) and a Voyage key (`voyage-law-2` embeddings are tuned for legal text), or rely on platform keys if your plan includes them.
 4. **Knowledge:** one knowledge base per legal system is a good default (e.g. *Laws of Malawi*), with the embedding model set to Voyage law-2. Add Acts, regulations and guidance as PDF or Word with jurisdiction, document type, citation (e.g. `Employment Act (Cap. 55:01)`) and in-force date. Mark repealed law as **Superseded** instead of deleting it. Use **Test search** to check that a question finds the right section.
-5. **Bots → your bot → Setup:** turn on *Legal mode*, set *Answer format* to structured, keep citations required, and write the disclaimer you want shown. Claude Sonnet is the default model for legal bots; compare models in the Playground or with an eval before switching.
+5. **Bots → your bot → Setup:** turn on *Legal mode*, set *Answer format* to structured, keep citations required, and write the disclaimer you want shown. Legal bots start on the built-in Llama when the server runs it, and on Claude Sonnet otherwise; compare models in the Playground or with an eval before switching.
 6. **Bots → Playground:** try the Chat tab with each jurisdiction, and the Listen In tab with a pasted transcript.
 7. **Settings → API keys:** create a **secret** key for the LegAI backend with the `chat` and `analyze` scopes. It is shown once.
 8. **Settings → Members:** invite lawyers as **reviewers**. They see the Review queue and can correct and publish answers, but can't change bots or keys.

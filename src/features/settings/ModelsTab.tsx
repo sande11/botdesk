@@ -1,6 +1,9 @@
-/** Provider API keys (stored in Vault) and custom models (fine-tunes, OpenAI-compatible endpoints). */
+/**
+ * The server's built-in model (Llama via Ollama, the default), provider API
+ * keys (stored in Vault) and custom models (fine-tunes, OpenAI-compatible endpoints).
+ */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Boxes, CheckCircle2, CircleDashed, Cpu, Plus, Trash2, XCircle } from 'lucide-react'
+import { Boxes, CheckCircle2, CircleDashed, Cpu, Plus, Server, Trash2, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button.tsx'
@@ -70,13 +73,42 @@ export function ModelsTab() {
   }
 
   const status = models.data?.providers ?? {}
+  const defaults = models.data?.defaults
+  const builtIn = [
+    ...(models.data?.chat ?? []).filter((m) => m.provider === 'ollama').map((m) => ({ id: m.id, use: 'Writes answers', isDefault: defaults?.chat.provider === 'ollama' && defaults.chat.model === m.id })),
+    ...(models.data?.embedding ?? []).filter((m) => m.provider === 'ollama').map((m) => ({ id: m.id, use: 'Searches your knowledge (embeddings)', isDefault: defaults?.embedding.provider === 'ollama' && defaults.embedding.model === m.id })),
+  ]
   return (
     <div className="flex max-w-4xl flex-col gap-6">
       {models.data?.fake_ai && (
         <Notice tone="warning" title="Fake AI is on">This server runs with BOTDESK_FAKE_AI=1, so every answer and embedding comes from a test model. Turn it off in production.</Notice>
       )}
+      {builtIn.length > 0 && (
+        <Card>
+          <CardHeader
+            title="Built-in model"
+            description="Llama runs on this server, so bots answer from your knowledge base without any API key or per-token cost. New bots and knowledge bases use it by default; you can switch any of them to Claude or GPT once a key is added below."
+          />
+          <ul className="divide-y divide-border border-t border-border">
+            {builtIn.map((m) => (
+              <li key={`${m.use}:${m.id}`} className="flex items-center gap-3 px-5 py-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted"><Server className="size-4" /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-sm">{m.id}</p>
+                  <p className="text-[13px] text-muted">{m.use}</p>
+                </div>
+                {m.isDefault && <Badge tone="primary">Default</Badge>}
+                <Badge tone="success">No key needed</Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card>
-        <CardHeader title="Provider keys" description="Keys are encrypted in Vault and only used on the server. Your own key is always used before BotDesk's." />
+        <CardHeader
+          title="Provider keys"
+          description={`${builtIn.length ? 'Optional. ' : ''}Keys are encrypted in Vault and only used on the server. Your own key is always used before BotDesk's.`}
+        />
         {creds.isLoading ? <Loading /> : (
           <ul className="divide-y divide-border border-t border-border">
             {PROVIDERS.map((p) => {

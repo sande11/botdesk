@@ -59,7 +59,9 @@ export interface Profile {
   is_platform_admin: boolean
 }
 
-export type ChatProvider = 'anthropic' | 'openai' | 'together' | 'openai_compatible' | 'mock'
+/** "ollama" is the built-in model: Llama running on this server, no key needed. */
+export type ChatProvider = 'anthropic' | 'openai' | 'together' | 'openai_compatible' | 'ollama' | 'mock'
+export type EmbeddingProvider = 'openai' | 'voyage' | 'ollama' | 'mock'
 
 export interface Bot {
   id: string
@@ -108,7 +110,7 @@ export interface KnowledgeBase {
   workspace_id: string
   name: string
   description: string
-  embedding_provider: 'openai' | 'voyage' | 'mock'
+  embedding_provider: EmbeddingProvider
   embedding_model: string
   chunk_tokens: number
   chunk_overlap: number
@@ -428,10 +430,18 @@ export interface Flag {
   citation: string | null
 }
 
+/** Models for new bots and knowledge bases: the server's built-in Llama when it has one. */
+export interface ModelDefaults {
+  chat: { provider: ChatProvider; model: string }
+  legal_chat: { provider: ChatProvider; model: string }
+  embedding: { provider: EmbeddingProvider; model: string }
+}
+
 export interface ModelCatalog {
   fake_ai: boolean
   providers: Record<string, { own_key: boolean; platform: boolean; available: boolean }>
   chat: { provider: ChatProvider; id: string; label: string; tier: string; inputPerM: number | null; outputPerM: number | null; note?: string; available: boolean }[]
-  embedding: { provider: 'openai' | 'voyage'; id: string; label: string; perM: number | null; note?: string; available: boolean }[]
+  embedding: { provider: Exclude<EmbeddingProvider, 'mock'>; id: string; label: string; perM: number | null; note?: string; available: boolean }[]
+  defaults: ModelDefaults
   custom: CustomModel[]
 }

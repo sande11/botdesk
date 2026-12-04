@@ -5,6 +5,10 @@
  *   SESSION_SECRET         signs widget sessions (32+ random bytes)
  *   WORKER_SECRET          shared by pg_cron and the worker function
  *   PUBLIC_API_URL         optional; public base URL of the functions
+ *   OLLAMA_BASE_URL        built-in models on this server (see ai/ollama.ts);
+ *   OLLAMA_CHAT_MODELS     the default for new bots and knowledge bases
+ *   OLLAMA_EMBEDDING_MODELS
+ *   OLLAMA_API_KEY         optional, for Ollama behind an authenticating proxy
  *   ANTHROPIC_API_KEY      platform keys, used when a workspace has none
  *   OPENAI_API_KEY         and its plan allows platform AI
  *   VOYAGE_API_KEY

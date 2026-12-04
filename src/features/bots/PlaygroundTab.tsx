@@ -123,10 +123,10 @@ function ChatTester({ bot, isLegal }: { bot: Bot; isLegal: boolean }) {
           />
           <Select aria-label="Model" className="h-8 w-auto max-w-[240px] text-[13px]" value={model} onChange={(e) => setModel(e.target.value)}>
             <option value="">Bot's model ({bot.model.model || 'custom'})</option>
-            {(['anthropic', 'openai'] as const).map((p) => {
+            {(['ollama', 'anthropic', 'openai'] as const).map((p) => {
               const list = (catalog?.chat ?? []).filter((m) => m.provider === p && m.available)
               return list.length ? (
-                <optgroup key={p} label={p === 'anthropic' ? 'Compare with Claude' : 'Compare with OpenAI'}>
+                <optgroup key={p} label={{ ollama: 'Compare with built-in Llama', anthropic: 'Compare with Claude', openai: 'Compare with OpenAI' }[p]}>
                   {list.map((m) => <option key={m.id} value={`${m.provider}:${m.id}`}>{m.label}</option>)}
                 </optgroup>
               ) : null

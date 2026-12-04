@@ -5,8 +5,8 @@ Multi-tenant AI assistants that answer from your own documents, on any channel: 
 BotDesk also runs **LegAI**: a workspace with the *legal pack* turned on becomes the backend for legal information, model access, lawyer review and fine-tuning data. See [docs/LEGAI.md](docs/LEGAI.md).
 
 ```
-            Website widget ─┐                       ┌─ Anthropic (Claude)
-       Mobile app / server ─┼─▶ api ─┐              ├─ OpenAI
+            Website widget ─┐                       ┌─ Llama on this server (Ollama): the default, no keys
+       Mobile app / server ─┼─▶ api ─┐              ├─ Anthropic (Claude) · OpenAI
  WhatsApp · Twilio · Africa's ─▶ channels ─▶ answer engine ─┼─ Together / any OpenAI-compatible endpoint
                 Talking SMS │         │   (hybrid search,   └─ Voyage / OpenAI embeddings
                             │         │    citations, review)
@@ -21,7 +21,7 @@ BotDesk also runs **LegAI**: a workspace with the *legal pack* turned on becomes
 - **Knowledge.** Upload PDF, Word, text, Markdown, CSV, HTML or JSON; add a web page or a whole site (sitemap or crawl, with scheduled refresh); paste text or Q&A. Sources are split into passages with section detection (`s. 29`, `Art. 5`), embedded, and indexed for **hybrid search** (vector + full text, fused by reciprocal rank). Large PDFs index in the background, page by page.
 - **Answers you can trust.** Citations are required by default, an answer below the relevance threshold becomes an honest "I couldn't find that", follow-up questions are rewritten before searching, and every answer gets a confidence score. Unsure answers, thumbs-down and a random sample go to a **review queue**; corrections can be published back as verified Q&A.
 - **Channels.** Web widget (8.7 KB gzipped, Shadow DOM, streaming), server/mobile API with secret keys, WhatsApp Cloud API, Twilio SMS, Africa's Talking SMS. Answers are reformatted per channel. Customers can ask for a person; agents reply from the inbox and the reply goes back on the same channel.
-- **Models.** Choose per bot: Claude or OpenAI models, Together, any OpenAI-compatible endpoint, or a fine-tuned model. Workspaces bring their own keys (stored in Vault) or use the platform's keys if their plan allows. Usage and estimated cost are metered per workspace.
+- **Models.** A built-in model, Llama running on your own server with Ollama, answers and searches with no API keys and no per-token cost; new bots and knowledge bases use it by default. Per bot you can switch to Claude or OpenAI models, Together, any OpenAI-compatible endpoint, or a fine-tuned model. Workspaces bring their own keys (stored in Vault) or use the platform's keys if their plan allows. Usage and estimated cost are metered per workspace.
 - **Quality and training.** Eval sets with graded runs (correctness, groundedness, citation rate, source recall, latency) to compare bots and models; datasets built from reviewed answers, exported as JSONL with emails and phone numbers masked; fine-tune jobs with OpenAI or Together.
 - **Dashboard.** Overview with knowledge gaps, inbox with live updates and take-over, bot setup with a live widget preview, a playground that shows *why* the bot answered (what it searched for, which passages it found and used), knowledge management with test search, review, training, settings, and a platform admin page.
 
@@ -60,19 +60,24 @@ docs/LEGAI.md             Running LegAI on BotDesk
 
 ## Run it locally
 
-Needs Node 22+, Deno 2, Docker and the Supabase CLI (`npx supabase`).
+Needs Node 22+, Deno 2, Docker and the Supabase CLI (`npx supabase`). The first setup uses two terminal windows:
 
 ```bash
+# Terminal 1
 npm install
 npx supabase start                    # Postgres, Auth, Storage, Realtime in Docker
 cp supabase/functions/.env.example supabase/functions/.env
-#   set SESSION_SECRET and WORKER_SECRET (openssl rand -hex 32),
-#   and BOTDESK_FAKE_AI=1 to try everything without model keys
-npx supabase functions serve --env-file supabase/functions/.env
+#   set SESSION_SECRET and WORKER_SECRET (openssl rand -hex 32)
+npm run llm:up                        # built-in Llama in Docker; the first run downloads ~6 GB
+npm run llm:logs                      # watch the download; Ctrl+C once it says "Models ready."
+npx supabase functions serve --env-file supabase/functions/.env   # keeps running
 
+# Terminal 2 (a new window)
 cp .env.example .env.local            # VITE_SUPABASE_URL and the anon/publishable key from `supabase status`
-npm run dev                           # http://localhost:5173, widget at /widget.js
+npm run dev                           # keeps running: http://localhost:5173, widget at /widget.js
 ```
+
+`Ctrl+C` in `llm:logs` only stops showing the logs; Llama keeps running.
 
 Background jobs (indexing, evals) run when the database kicks the worker. Locally, tell Postgres where the functions are once, in the SQL editor (Studio → SQL, or `psql`):
 
@@ -88,6 +93,54 @@ To make yourself a platform admin (plans, features, all workspaces at `/platform
 ```sql
 update profiles set is_platform_admin = true where email = 'you@example.com';
 ```
+
+To try the dashboard without any model at all, set `BOTDESK_FAKE_AI=1` instead: answers and embeddings then come from deterministic test models.
+
+### Stop and start again
+
+Your data (users, bots, documents) and the downloaded models are kept between restarts.
+
+**Stop**, in this order:
+
+1. Terminal 2 (dashboard): press `Ctrl+C`.
+2. Terminal 1 (functions): press `Ctrl+C`, then in the same window:
+   ```bash
+   npm run llm:down                   # stop Llama first: it's attached to Supabase's network
+   npx supabase stop                  # never add --no-backup: it deletes the database
+   ```
+
+**Start**, with Docker running:
+
+1. Terminal 1:
+   ```bash
+   npx supabase start                 # wait until it prints the URLs and keys
+   npm run llm:up                     # starts Llama in the background and returns
+   npx supabase migration up          # applies new migrations, if any; keeps your data
+   npx supabase functions serve --env-file supabase/functions/.env   # keeps running
+   ```
+2. Terminal 2 (a new window):
+   ```bash
+   npm run dev                        # keeps running: http://localhost:5173
+   ```
+
+The Vault secrets above are stored in the database, so restarts keep them; set them again only after `npx supabase db reset`.
+
+## Built-in model (Llama)
+
+BotDesk runs Llama on your own server with [Ollama](https://ollama.com), so bots answer from their knowledge base without Anthropic, OpenAI or Voyage keys, and without per-token costs. `docker-compose.llm.yml` runs Ollama on Supabase's Docker network and downloads two models:
+
+| Model | Used for | Setting |
+| --- | --- | --- |
+| `llama3.1:8b` | Writing answers | `OLLAMA_CHAT_MODELS` |
+| `bge-m3` | Searching the knowledge base (1024-dimensional embeddings) | `OLLAMA_EMBEDDING_MODELS` |
+
+While `OLLAMA_BASE_URL` is set, new workspaces, bots and knowledge bases start on these models. Settings → Models lists them as the built-in model, and provider keys become optional: add one to switch a bot to Claude or GPT, or a knowledge base to OpenAI or Voyage embeddings. A bot on Llama also uses Llama for its internal steps (rewriting follow-up questions, grading evals), so its conversations stay on your server. Bots and knowledge bases created before you turned it on keep their models until you change them.
+
+- **Commands:** `npm run llm:up` (start, after `npx supabase start`), `npm run llm:logs` (watch the first download), `npm run llm:down` (stop, before `npx supabase stop`); see [Stop and start again](#stop-and-start-again). Check it with `curl http://localhost:11434/api/tags`.
+- **Other models:** list them, comma-separated, in `supabase/functions/.env` (the first is the default) and run `npm run llm:up` again to download them. `llama3.2:3b` is faster and needs less memory. Embedding models must make 1024-dimensional vectors (`bge-m3` or `mxbai-embed-large`); changing a knowledge base's embedding model re-indexes it.
+- **Hardware:** both models together need about 8 GB of RAM. Without a GPU, answers are generated on the CPU and take seconds rather than milliseconds; on Linux with an NVIDIA GPU, uncomment the `deploy` block in `docker-compose.llm.yml`. Docker on macOS cannot use the Apple GPU.
+- **Quality:** an 8B model follows the citation rules less reliably than Claude, so expect more "I couldn't find that" answers and more items in the review queue. Evals (Training → Evals) compare the two on your own questions.
+- **Off:** leave `OLLAMA_BASE_URL` empty. New bots then start on Claude and OpenAI embeddings, as before.
 
 ## Tests
 
@@ -108,9 +161,12 @@ The end-to-end test signs up a user, builds a legal workspace, indexes sources (
    ```bash
    npx supabase secrets set SESSION_SECRET=$(openssl rand -hex 32) WORKER_SECRET=<random> \
      DASHBOARD_URL=https://app.yourdomain.com RESEND_API_KEY=... EMAIL_FROM="BotDesk <noreply@yourdomain.com>" \
+     OLLAMA_BASE_URL=... OLLAMA_CHAT_MODELS=llama3.1:8b OLLAMA_EMBEDDING_MODELS=bge-m3 \
      ANTHROPIC_API_KEY=... OPENAI_API_KEY=... VOYAGE_API_KEY=...   # optional platform keys
    ```
-   Never set `BOTDESK_FAKE_AI` in production.
+   `OLLAMA_*` turns on the built-in model (below). Never set `BOTDESK_FAKE_AI` in production.
+
+   The built-in model has to be reachable from the functions. With Supabase self-hosted on your server, run `docker-compose.llm.yml` there with `SUPABASE_NETWORK` set to that stack's Docker network and use `OLLAMA_BASE_URL=http://ollama:11434`. With hosted Supabase, the functions run in Supabase's cloud: serve Ollama from a server at a public HTTPS address, behind a reverse proxy that requires a Bearer token, and set that token as `OLLAMA_API_KEY`. Never expose Ollama itself to the internet; it has no authentication.
 4. **Functions:** `npx supabase functions deploy api channels worker admin`. They verify callers themselves (API keys, signatures, user sessions), so JWT verification is off for them in `supabase/config.toml`.
 5. **Worker kick and cron:** in the SQL editor,
    ```sql

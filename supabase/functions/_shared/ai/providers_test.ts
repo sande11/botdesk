@@ -1,8 +1,11 @@
 /** Request shapes and stream parsing for each provider, against a fake fetch. */
-import { assert, assertEquals } from '@std/assert'
+import { assert, assertEquals, assertRejects } from '@std/assert'
 import { anthropicModel } from './anthropic.ts'
+import { chatCatalog, defaultModels, embeddingCatalog } from './catalog.ts'
 import { mockEmbeddings, mockVector } from './mock.ts'
+import { ollamaChat, ollamaConfig, ollamaEmbeddings } from './ollama.ts'
 import { compatibleModel, openaiEmbeddings, openaiModel } from './openai.ts'
+import { ProviderError } from './types.ts'
 import { voyageEmbeddings } from './voyage.ts'
 
 type Seen = { url: string; headers: Headers; body: any }
@@ -166,6 +169,78 @@ Deno.test('provider errors are explained, and rate limits retried', async () => 
     assertEquals(n, 2)
   } finally {
     f.restore()
+  }
+})
+
+const OLLAMA = { baseUrl: 'http://ollama:11434', chatModels: ['llama3.1:8b'], embeddingModels: ['bge-m3'] }
+
+Deno.test('Ollama: chat through its OpenAI-compatible API, embeddings through /api/embed', async () => {
+  const f = fakeFetch((s) =>
+    s.url.endsWith('/api/embed')
+      ? Response.json({ embeddings: s.body.input.map(() => new Array(1024).fill(0.5)), prompt_eval_count: 11 })
+      : Response.json({ choices: [{ message: { content: 'Thirty days [1].' } }], usage: { prompt_tokens: 40, completion_tokens: 6 } })
+  )
+  try {
+    const r = await ollamaChat(OLLAMA, 'llama3.1:8b').complete(REQ)
+    assertEquals(r.text, 'Thirty days [1].')
+    assertEquals(r.provider, 'ollama')
+    assertEquals(r.usage, { inputTokens: 40, outputTokens: 6 })
+    assertEquals(f.seen[0].url, 'http://ollama:11434/v1/chat/completions')
+    assertEquals(f.seen[0].body.model, 'llama3.1:8b')
+
+    const e = await ollamaEmbeddings(OLLAMA, 'bge-m3').embed(['a', 'b'], 'query')
+    assertEquals(e.vectors.length, 2)
+    assertEquals(e.tokens, 11)
+    assertEquals(f.seen[1].url, 'http://ollama:11434/api/embed')
+    assertEquals(f.seen[1].body, { model: 'bge-m3', input: ['a', 'b'], truncate: true })
+    assert(!f.seen[1].headers.has('authorization'), 'no key unless OLLAMA_API_KEY is set')
+
+    await ollamaEmbeddings(OLLAMA, 'mxbai-embed-large:latest').embed(['notice period'], 'query')
+    assert(f.seen[2].body.input[0].startsWith('Represent this sentence'), 'mxbai queries carry its instruction')
+  } finally {
+    f.restore()
+  }
+})
+
+Deno.test('Ollama: embeddings of the wrong size are refused, an unreachable server is explained', async () => {
+  let f = fakeFetch(() => Response.json({ embeddings: [new Array(768).fill(0)] }))
+  try {
+    await assertRejects(() => ollamaEmbeddings(OLLAMA, 'nomic-embed-text').embed(['a'], 'document'), ProviderError, '768-dimensional')
+  } finally {
+    f.restore()
+  }
+  f = fakeFetch(() => {
+    throw new TypeError('connection refused')
+  })
+  try {
+    await assertRejects(() => ollamaChat(OLLAMA, 'llama3.1:8b').complete(REQ), ProviderError, 'Is Ollama running at http://ollama:11434')
+  } finally {
+    f.restore()
+  }
+})
+
+Deno.test('built-in models are listed first and become the defaults when OLLAMA_BASE_URL is set', () => {
+  const names = ['OLLAMA_BASE_URL', 'OLLAMA_CHAT_MODELS', 'OLLAMA_EMBEDDING_MODELS']
+  const saved = names.map((n) => Deno.env.get(n))
+  try {
+    for (const n of names) Deno.env.delete(n)
+    assertEquals(ollamaConfig(), null)
+    assertEquals(defaultModels().chat, { provider: 'anthropic', model: 'claude-haiku-5-5' })
+    assertEquals(defaultModels().embedding, { provider: 'openai', model: 'text-embedding-3-small' })
+
+    Deno.env.set('OLLAMA_BASE_URL', 'http://ollama:11434/v1/')
+    Deno.env.set('OLLAMA_CHAT_MODELS', 'llama3.1:8b, llama3.2:3b')
+    Deno.env.set('OLLAMA_EMBEDDING_MODELS', 'bge-m3')
+    assertEquals(ollamaConfig()?.baseUrl, 'http://ollama:11434')
+    assertEquals(defaultModels(), {
+      chat: { provider: 'ollama', model: 'llama3.1:8b' },
+      legal_chat: { provider: 'ollama', model: 'llama3.1:8b' },
+      embedding: { provider: 'ollama', model: 'bge-m3' },
+    })
+    assertEquals(chatCatalog().slice(0, 2).map((m) => m.id), ['llama3.1:8b', 'llama3.2:3b'])
+    assertEquals(embeddingCatalog()[0].provider, 'ollama')
+  } finally {
+    names.forEach((n, i) => (saved[i] === undefined ? Deno.env.delete(n) : Deno.env.set(n, saved[i]!)))
   }
 })
 

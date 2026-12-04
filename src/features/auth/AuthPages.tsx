@@ -9,6 +9,7 @@ import { ErrorBox, Loading } from '@/components/ui/display.tsx'
 import { Field, Input } from '@/components/ui/form.tsx'
 import { friendlyDbError } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
+import { modelDefaults } from '@/lib/queries.ts'
 import { useAuth, useMemberships } from '@/lib/session.tsx'
 import { supabase } from '@/lib/supabase.ts'
 
@@ -250,21 +251,23 @@ export function NewWorkspacePage() {
       const { data: id, error } = await supabase.rpc('create_workspace', { p_name: name.trim(), p_template: template })
       if (error) throw new Error(friendlyDbError(error.message, error.code))
       // A first knowledge base and bot, so the workspace is usable straight away.
+      // They start on the server's built-in Llama when it has one, so nothing
+      // needs a key; otherwise on OpenAI embeddings and Claude, which work with
+      // the platform keys. Either can be changed later in their settings.
       const legal = template === 'legal'
+      const defaults = await modelDefaults(id as string)
       const kb = await supabase.from('knowledge_bases').insert({
         workspace_id: id,
         name: legal ? 'Laws and guidance' : 'Help centre',
         legal,
-        // OpenAI embeddings work with the platform key; legal workspaces can
-        // switch to voyage-law-2 in the knowledge base settings.
-        embedding_provider: 'openai',
-        embedding_model: 'text-embedding-3-small',
+        embedding_provider: defaults.embedding.provider,
+        embedding_model: defaults.embedding.model,
       }).select('id').single()
       const bot = await supabase.from('bots').insert({
         workspace_id: id,
         name: legal ? 'Legal assistant' : 'Support assistant',
         status: 'draft',
-        model: legal ? { provider: 'anthropic', model: 'claude-sonnet-5-5', max_tokens: 1000 } : { provider: 'anthropic', model: 'claude-haiku-5-5', max_tokens: 800 },
+        model: legal ? { ...defaults.legal_chat, max_tokens: 1000 } : { ...defaults.chat, max_tokens: 800 },
         legal: legal ? { enabled: true, answer_format: 'text', default_jurisdiction: 'MW', review_low_confidence: true } : {},
         widget: { primary_color: '#6d5df5', position: 'bottom-right', title: legal ? 'Ask about the law' : 'Ask us anything', welcome_message: legal ? 'Hi! Ask me about your rights. I share general legal information, not legal advice.' : 'Hi! How can I help you today?', show_sources: true, suggested_questions: [] },
       }).select('id').single()

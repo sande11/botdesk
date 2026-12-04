@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { admin, unwrap } from './api.ts'
 import { useWorkspace } from './session.tsx'
 import { supabase } from './supabase.ts'
-import type { ApiKey, Bot, KnowledgeBase, ModelCatalog } from './types.ts'
+import type { ApiKey, Bot, KnowledgeBase, ModelCatalog, ModelDefaults } from './types.ts'
 
 export function useBots() {
   const { workspace } = useWorkspace()
@@ -29,6 +29,26 @@ export function useModels() {
     staleTime: 60_000,
     queryFn: () => admin<ModelCatalog>(`/models?workspace_id=${workspace.id}`),
   })
+}
+
+/** Used when the server can't be asked which models to start with. */
+const FALLBACK_DEFAULTS: ModelDefaults = {
+  chat: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+  legal_chat: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+  embedding: { provider: 'openai', model: 'text-embedding-3-small' },
+}
+
+/**
+ * Models for a new bot or knowledge base: the server's built-in Llama when it
+ * has one, so a workspace works before anyone adds a key.
+ */
+export async function modelDefaults(workspaceId: string, catalog?: ModelCatalog): Promise<ModelDefaults> {
+  if (catalog?.defaults) return catalog.defaults
+  try {
+    return (await admin<ModelCatalog>(`/models?workspace_id=${workspaceId}`)).defaults ?? FALLBACK_DEFAULTS
+  } catch {
+    return FALLBACK_DEFAULTS
+  }
 }
 
 export function useApiKeys() {

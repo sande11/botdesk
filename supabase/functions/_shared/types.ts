@@ -70,7 +70,7 @@ export interface KnowledgeBaseRow {
   id: string
   workspace_id: string
   name: string
-  embedding_provider: 'openai' | 'voyage' | 'mock'
+  embedding_provider: 'openai' | 'voyage' | 'ollama' | 'mock'
   embedding_model: string
   chunk_tokens: number
   chunk_overlap: number

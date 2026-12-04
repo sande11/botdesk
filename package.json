@@ -15,7 +15,10 @@
     "test": "vitest run",
     "test:functions": "cd supabase/functions && deno test -A _shared/",
     "test:db": "supabase test db",
-    "test:e2e": "E2E=1 deno test -A --config supabase/functions/deno.json supabase/tests/e2e/"
+    "test:e2e": "E2E=1 deno test -A --config supabase/functions/deno.json supabase/tests/e2e/",
+    "llm:up": "docker compose --env-file supabase/functions/.env -f docker-compose.llm.yml up -d",
+    "llm:logs": "docker compose -f docker-compose.llm.yml logs -f",
+    "llm:down": "docker compose -f docker-compose.llm.yml down"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

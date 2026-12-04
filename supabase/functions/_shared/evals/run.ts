@@ -7,8 +7,7 @@
  * (graded by a model), faithfulness to the cited sources, and whether the
  * expected sources were retrieved.
  */
-import { UTILITY_MODEL } from '../ai/catalog.ts'
-import { chatModel, safeModelOverride } from '../ai/registry.ts'
+import { safeModelOverride, utilityModel } from '../ai/registry.ts'
 import type { ChatModel } from '../ai/types.ts'
 import { loadBotContext } from '../conversations.ts'
 import { type Db, must } from '../db.ts'
@@ -47,12 +46,7 @@ export async function runEval(db: Db, job: Job, budget: Budget): Promise<JobResu
     const done = new Set(
       ((await must(db.from('eval_results').select('case_id').eq('run_id', runId))) as { case_id: string }[]).map((r) => r.case_id),
     )
-    let judge: ChatModel
-    try {
-      judge = await chatModel(db, ctx.workspace.id, UTILITY_MODEL)
-    } catch {
-      judge = await chatModel(db, ctx.workspace.id, override ?? ctx.bot.model)
-    }
+    const judge = await utilityModel(db, ctx.workspace.id, override ?? ctx.bot.model)
 
     for (const c of cases) {
       if (done.has(c.id)) continue
