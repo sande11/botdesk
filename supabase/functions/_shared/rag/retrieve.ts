@@ -1,7 +1,9 @@
 /** Finds the chunks an answer should be grounded in. */
 import { embeddingModel } from '../ai/registry.ts'
+import type { EmbeddingModel } from '../ai/types.ts'
 import type { Db } from '../db.ts'
 import { DbError } from '../db.ts'
+import { HttpError } from '../http.ts'
 import type { KnowledgeBaseRow } from '../types.ts'
 import { recordUsage } from '../usage.ts'
 
@@ -28,6 +30,26 @@ export interface RetrieveOptions {
   jurisdiction?: string | null
   sourceTypes?: string[]
   botId?: string | null
+}
+
+const EMBEDDING_PROVIDER_NAMES: Record<string, string> = { openai: 'OpenAI', voyage: 'Voyage AI', ollama: 'built-in' }
+
+/**
+ * The model a group of knowledge bases searches with. A missing key names the
+ * knowledge base, since the bot's own model can be fine (e.g. the built-in
+ * Llama) while a knowledge base still embeds with a provider that has no key.
+ */
+async function searchModel(db: Db, workspaceId: string, group: KnowledgeBaseRow[]): Promise<EmbeddingModel> {
+  const { embedding_provider: provider, embedding_model: model } = group[0]
+  try {
+    return await embeddingModel(db, workspaceId, provider, model)
+  } catch (err) {
+    if (!(err instanceof HttpError) || err.code !== 'missing_model_key') throw err
+    const names = group.map((k) => `"${k.name}"`).join(', ')
+    const what = `${group.length > 1 ? 'The knowledge bases' : 'The knowledge base'} ${names} ${group.length > 1 ? 'search' : 'searches'} with ${EMBEDDING_PROVIDER_NAMES[provider] ?? provider} embeddings (${model})`
+    throw new HttpError(400, 'missing_model_key', `${what}, which can't be used: ${err.message} ` +
+      'Or open its settings (Knowledge → Settings) and choose another embedding model; the built-in one needs no key.')
+  }
 }
 
 /**
@@ -57,7 +79,7 @@ export async function retrieve(
   const results: Retrieved[] = []
   await Promise.all(
     [...groups.values()].map(async (group) => {
-      const model = await embeddingModel(db, workspaceId, group[0].embedding_provider, group[0].embedding_model)
+      const model = await searchModel(db, workspaceId, group)
       const { vectors, tokens } = await model.embed([query], 'query')
       recordUsage(db, {
         workspaceId, botId: opts.botId ?? null, kind: 'embedding', provider: model.provider, model: model.model,

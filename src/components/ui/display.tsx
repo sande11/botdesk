@@ -190,7 +190,9 @@ export function Tabs({
           <TabsPrimitive.Trigger
             key={t.value}
             value={t.value}
-            className="relative px-3 pt-1 pb-2.5 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:text-fg data-[state=active]:text-fg data-[state=active]:after:absolute data-[state=active]:after:inset-x-2 data-[state=active]:after:-bottom-px data-[state=active]:after:h-0.5 data-[state=active]:after:rounded-full data-[state=active]:after:bg-primary"
+            // The list scrolls sideways, which clips the global focus outline to two
+            // vertical lines; keyboard focus gets a soft background inside the tab instead.
+            className="relative rounded-md px-3 pt-1 pb-2.5 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:text-fg focus-visible:bg-surface-2 focus-visible:text-fg focus-visible:outline-none data-[state=active]:text-fg data-[state=active]:after:absolute data-[state=active]:after:inset-x-2 data-[state=active]:after:-bottom-px data-[state=active]:after:h-0.5 data-[state=active]:after:rounded-full data-[state=active]:after:bg-primary"
           >
             {t.label}
           </TabsPrimitive.Trigger>
@@ -212,7 +214,8 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
           type="button"
           onClick={() => onChange(o.value)}
           className={cn(
-            'h-7 shrink-0 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+            // Inset ring: the scrolling container would clip an outside outline to vertical lines.
+            'h-7 shrink-0 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]',
             value === o.value ? 'bg-surface text-fg shadow-[var(--shadow-sm)]' : 'text-muted hover:text-fg',
           )}
         >

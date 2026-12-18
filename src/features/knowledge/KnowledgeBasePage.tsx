@@ -11,7 +11,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, useConfirm } f
 import { admin, unwrap } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { compact, num, timeAgo } from '@/lib/format.ts'
-import { useKnowledgeBases } from '@/lib/queries.ts'
+import { useKnowledgeBases, useModels } from '@/lib/queries.ts'
 import { useWorkspace } from '@/lib/session.tsx'
 import { supabase } from '@/lib/supabase.ts'
 import type { KnowledgeBase, Source, SourceKind } from '@/lib/types.ts'
@@ -26,10 +26,14 @@ export default function KnowledgeBasePage() {
   const { kbId } = useParams()
   const { base, can } = useWorkspace()
   const kbs = useKnowledgeBases()
+  const models = useModels()
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState('sources')
   const [adding, setAdding] = useState(params.get('add') === '1')
   const kb = kbs.data?.find((k) => k.id === kbId)
+  // Its embedding model has no key (or the built-in model isn't running): nothing can be indexed or searched.
+  const embeddingUnavailable = !!kb && !!models.data && kb.embedding_provider !== 'mock' && !models.data.providers[kb.embedding_provider]?.available
+  const builtInEmbedding = models.data?.embedding.find((m) => m.provider === 'ollama')
 
   if (kbs.isLoading) return <Loading />
   if (!kb) return <Page><Empty title="Knowledge base not found" action={<Link to={`${base}/knowledge`}><Button>Back to Knowledge</Button></Link>} /></Page>
@@ -52,6 +56,17 @@ export default function KnowledgeBasePage() {
           { value: 'settings', label: 'Settings', hidden: !can('editor') },
         ]}
       />
+      {embeddingUnavailable && tab !== 'settings' && (
+        <Notice tone="warning" className="mb-6" title="This knowledge base can't be searched">
+          It uses {kb.embedding_provider === 'ollama' ? 'the built-in embedding model, which isn\'t running on this server' : `${kb.embedding_provider === 'voyage' ? 'Voyage AI' : 'OpenAI'} embeddings (${kb.embedding_model}), and this workspace has no key for them`}, so sources can't be indexed and bots can't search it.{' '}
+          {can('editor') ? (
+            <>
+              {builtInEmbedding && kb.embedding_provider !== 'ollama' ? `Switch it to the built-in ${builtInEmbedding.id}, which needs no key, in ` : 'Choose another embedding model in '}
+              <button type="button" className="font-medium underline" onClick={() => setTab('settings')}>Settings</button>.
+            </>
+          ) : 'Ask an editor to change its embedding model.'}
+        </Notice>
+      )}
       {tab === 'sources' && <SourcesTab kb={kb} onAdd={() => setAdding(true)} />}
       {tab === 'search' && <SearchTab kb={kb} />}
       {tab === 'settings' && <SettingsTab kb={kb} />}
